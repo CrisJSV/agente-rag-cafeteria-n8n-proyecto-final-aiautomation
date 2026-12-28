@@ -1,0 +1,528 @@
+{
+  "name": "Proyecto Final - Cafeteria AI Agent RAG",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "8ca82ef2-e030-4615-9b15-cb13ff0fcf2c",
+      "name": "Chat Trigger (WhatsApp Sim)",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        592,
+        -256
+      ],
+      "webhookId": "6441c97c-c50e-4652-a317-9dfa7d27206b"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "reserva-cafeteria",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "8ac09b79-a2aa-4d80-adb9-08bd9331e7f9",
+      "name": "Webhook (Formulario)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        592,
+        -32
+      ],
+      "webhookId": "aab0676a-dc9e-4f9a-8f42-fe07afd62b41"
+    },
+    {
+      "parameters": {},
+      "id": "42aff79d-b3dd-4094-baf3-b34aaa142bd1",
+      "name": "Merge Entradas",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        816,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.open-meteo.com/v1/forecast",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "latitude",
+              "value": "-33.45"
+            },
+            {
+              "name": "longitude",
+              "value": "-70.66"
+            },
+            {
+              "name": "current_weather",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "7d2731f1-1a4d-4a54-bb7a-189a8f0ac8a6",
+      "name": "HTTP Request (Clima Santiago)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-status-ok",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "429ba692-004a-4c48-be58-1e91a531cd5e",
+      "name": "IF (Validar API)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1248,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f-msg",
+              "name": "mensaje_usuario",
+              "value": "={{ $('Merge Entradas').item.json.chatInput ?? $('Merge Entradas').item.json.body?.mensaje ?? 'Consulta general' }}",
+              "type": "string"
+            },
+            {
+              "id": "f-temp",
+              "name": "temperatura_santiago",
+              "value": "={{ $json.body?.current_weather?.temperature ?? 'no_disponible' }}",
+              "type": "string"
+            },
+            {
+              "id": "f-clima-ok",
+              "name": "estado_clima",
+              "value": "ok",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "14272fad-dc93-4061-a299-f20087c138ce",
+      "name": "Edit Fields (Contexto OK)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1472,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f-msg-err",
+              "name": "mensaje_usuario",
+              "value": "={{ $('Merge Entradas').item.json.chatInput ?? $('Merge Entradas').item.json.body?.mensaje ?? 'Consulta general' }}",
+              "type": "string"
+            },
+            {
+              "id": "f-temp-err",
+              "name": "temperatura_santiago",
+              "value": "no_disponible",
+              "type": "string"
+            },
+            {
+              "id": "f-clima-err",
+              "name": "estado_clima",
+              "value": "fallback_sin_clima",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3ce29123-d385-4e34-90bd-15ce61749b5e",
+      "name": "Edit Fields (Fallback API)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1472,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch"
+      },
+      "id": "da65e299-c393-4e9c-b802-4ce938cbe0a9",
+      "name": "Merge Contexto",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1696,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ 'Mensaje del cliente: ' + $json.mensaje_usuario + ' | Temperatura Santiago: ' + $json.temperatura_santiago + ' | Estado clima: ' + $json.estado_clima }}",
+        "options": {
+          "systemMessage": "Eres el asistente de atención y reservas de una cafetería de especialidad.\n- Responde de forma breve, clara y cordial, apta para WhatsApp.\n- Usa SIEMPRE la herramienta RAG (Supabase Vector Store) para consultar precios, orígenes, leches vegetales, envíos y políticas.\n- Si el cliente pide reserva o pedido completo con fecha/hora, verifica y registra usando Google Calendar / Google Sheets.\n- Si falta información clave o el caso es ambiguo/reclamo, NO inventes ni confirmes: marca estado PENDIENTE_REVISION y deriva a un barista humano."
+        }
+      },
+      "id": "50ea89d6-5ba6-4812-8f59-cbd50c1926f4",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1936,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 6
+      },
+      "id": "3fb3e5ee-37de-4da5-a767-b92dbb6ce03d",
+      "name": "Window Buffer Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        2000,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "name": "faq_cafeteria_rag",
+        "description": "Busca información oficial de la cafetería (menú, leches vegetales, envíos, horarios y políticas)."
+      },
+      "id": "640f5a1b-9519-4da7-8b07-ac85332d16ae",
+      "name": "Vector Store Tool (Supabase)",
+      "type": "@n8n/n8n-nodes-langchain.toolVectorStore",
+      "typeVersion": 1,
+      "position": [
+        2160,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "list"
+        },
+        "options": {}
+      },
+      "id": "8df322d7-7790-4eaa-84c6-12ff141752c9",
+      "name": "Supabase Vector Store",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1,
+      "position": [
+        2160,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1NaOLJ7AZ2zSGM85rijdHdJwlBdQaR7w80Tl7vYW5n9g",
+          "mode": "list",
+          "cachedResultName": "Hoja de cálculo sin título",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1NaOLJ7AZ2zSGM85rijdHdJwlBdQaR7w80Tl7vYW5n9g/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "id": "e52a8082-b5c9-4cc7-a726-96ba0afd26e4",
+      "name": "Google Sheets Tool",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.5,
+      "position": [
+        2320,
+        80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "GNdMiW7VfDuNuz7w",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "additionalFields": {}
+      },
+      "id": "4dea0b13-e66d-490d-9b18-e8e53aaf0aa0",
+      "name": "Google Calendar Tool",
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.2,
+      "position": [
+        2480,
+        80
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "7yWnCmLATHsnrtEW",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "154b60b1-5d64-4974-b22f-7fe8f7486be6",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        592,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        1840,
+        80
+      ],
+      "id": "0311750d-8022-4263-897a-a3e654f21919",
+      "name": "Ollama Chat Model"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [
+        2160,
+        432
+      ],
+      "id": "ab6fbd4e-02a6-4f85-a3cb-aaed3de6c215",
+      "name": "Embeddings Ollama"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Chat Trigger (WhatsApp Sim)": {
+      "main": [
+        [
+          {
+            "node": "Merge Entradas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook (Formulario)": {
+      "main": [
+        [
+          {
+            "node": "Merge Entradas",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Entradas": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request (Clima Santiago)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request (Clima Santiago)": {
+      "main": [
+        [
+          {
+            "node": "IF (Validar API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF (Validar API)": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields (Contexto OK)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Fields (Fallback API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields (Contexto OK)": {
+      "main": [
+        [
+          {
+            "node": "Merge Contexto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields (Fallback API)": {
+      "main": [
+        [
+          {
+            "node": "Merge Contexto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Contexto": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Window Buffer Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vector Store Tool (Supabase)": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets Tool": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Calendar Tool": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Ollama": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "21a70ba3-33e4-4f9c-bbe6-7a2286b152be",
+  "meta": {
+    "instanceId": "4d91c6c5fdb1cb85d02e9ada5fcac5df6342ec7595b5b38a2e03cb8af7d8f800"
+  },
+  "nodeGroups": [],
+  "id": "h3qfgAcidNeg4F5h",
+  "tags": []
+}
